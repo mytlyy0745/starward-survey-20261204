@@ -97,6 +97,12 @@ export function createRenderer(canvas) {
     }
     context.textBaseline = 'middle';
     text(label, x + 8, y + h / 2 + 1, 13, '#ffffff', 'left', '700');
+    // Dark outline keeps the value readable where it sits on the bright fill.
+    context.font = font(13, '700');
+    context.textAlign = 'right';
+    context.lineWidth = 3;
+    context.strokeStyle = 'rgba(4, 6, 16, 0.8)';
+    context.strokeText(valueText, x + w - 8, y + h / 2 + 1);
     text(valueText, x + w - 8, y + h / 2 + 1, 13, '#ffffff', 'right', '700');
     context.textBaseline = 'alphabetic';
   }
@@ -516,14 +522,21 @@ export function createRenderer(canvas) {
       { done: state.crystals >= CRYSTALS_NEEDED, text: `Mine crystals  ${state.crystals}/${CRYSTALS_NEEDED}` },
       { done: docked && state.docked, text: 'Dock at Waypoint Alpha' },
     ];
+    // Docking needs the ship slow as well as close: say so while the player is inside
+    // the dock radius but above dock speed, or the mission looks finished-but-stuck.
+    const dStation = Math.hypot(state.ship.x - STATION.x, state.ship.y - STATION.y);
+    const speed = Math.hypot(state.ship.vx, state.ship.vy);
+    if (docked && !state.docked && dStation < STATION.dockRadius && speed >= STATION.dockSpeed) {
+      lines.push({ done: false, text: `Slow down to dock — ${Math.round(speed)}`, warn: true });
+    }
     panel(16, 70, 250, 30 + lines.length * 26);
     text('OBJECTIVES', 30, 94, 13, PALETTE.accent, 'left', '700');
     lines.forEach((line, i) => {
       const y = 118 + i * 26;
       context.font = font(15);
-      context.fillStyle = line.done ? '#7dffa8' : '#e8eefc';
+      context.fillStyle = line.warn ? '#ff6b6b' : line.done ? '#7dffa8' : '#e8eefc';
       context.textAlign = 'left';
-      context.fillText(line.done ? '✓' : '○', 30, y);
+      context.fillText(line.warn ? '!' : line.done ? '✓' : '○', 30, y);
       context.fillText(line.text, 52, y);
     });
   }
@@ -559,10 +572,13 @@ export function createRenderer(canvas) {
     const mx = 16;
     const my = FIELD.height - mh - 16;
     panel(mx, my, mw, mh);
+    // Plot area starts below the title line so dots never sit on "SECTOR MAP".
+    const plotTop = my + 22;
+    const plotH = mh - 30;
     const sx = mw / WORLD.width;
-    const sy = mh / WORLD.height;
+    const sy = plotH / WORLD.height;
     const px = (x) => mx + x * sx;
-    const py = (y) => my + y * sy;
+    const py = (y) => plotTop + y * sy;
     // Station.
     context.fillStyle = '#6ee7ff';
     context.beginPath();

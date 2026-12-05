@@ -581,6 +581,12 @@ export function autopilot(state) {
   // caps keep the ship slow near planets and inside the belts, where hard hits live.
   // Bending a fast velocity with thrust is expensive; braking is free, so when the
   // velocity points far away from the target, kill it first and re-accelerate after.
+  // Docking is the exception: it needs TOTAL speed under STATION.dockSpeed, and a ship
+  // in a near-circular orbit around the station has almost no radial velocity, so the
+  // forward-component brake above never engages and the ship circles just above dock
+  // speed (the old thrust gate `d > 70` also stalls at the orbit's edge). So close to
+  // the station, brake on total speed as well; the normal thrust logic is left alone
+  // so the ship keeps spiralling in instead of stalling in a speed-cap dead band.
   const fwd = ship.vx * Math.cos(want) + ship.vy * Math.sin(want);
   const stopDist = (fwd * fwd) / (2 * SHIP.brake);
   let cruise = 420;
@@ -592,11 +598,12 @@ export function autopilot(state) {
   const aligned = Math.abs(diff) < 0.55;
   const velAngle = speed > 30 ? Math.atan2(ship.vy, ship.vx) : ship.angle;
   const velDiff = wrapAngle(want - velAngle);
+  const dockBrake = targetKind === 'station' && d < STATION.dockRadius + 90 && speed > STATION.dockSpeed - 10;
   if (speed > 90 && Math.abs(velDiff) > 1.0) {
     ctl.brake = true;
   } else {
-    if (aligned && fwd < cruise && needStop > stopDist + 20 && d > 70) ctl.thrust = true;
-    if (fwd > cruise + 40 || (needStop < stopDist && fwd > 40)) ctl.brake = true;
+    if (aligned && fwd < cruise && needStop > stopDist + 20 && d > 70 && !dockBrake) ctl.thrust = true;
+    if (dockBrake || fwd > cruise + 40 || (needStop < stopDist && fwd > 40)) ctl.brake = true;
   }
 
   // Scan anything in range; mine a crystal when close enough.
